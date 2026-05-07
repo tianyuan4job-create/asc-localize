@@ -1,0 +1,11 @@
+{
+  "en-US": {
+    "whatsNew": "Bug fixes and performance improvements."
+  },
+  "zh-Hans": {
+    "whatsNew": "修复了一些问题并优化了体验。"
+  },
+  "ja": {
+    "whatsNew": "不具合を修正し、体験を改善しました。"
+  }
+}

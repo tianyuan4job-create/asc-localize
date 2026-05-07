@@ -2,17 +2,8 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { sync } from "./lib/sync.mjs";
-import { syncGooglePlay } from "./lib/google-play.mjs";
-import { createJwt } from "./lib/jwt.mjs";
-import {
-  getAppByBundleId,
-  getIosAppInfo,
-  getVersion,
-  getLocalizationsMap,
-} from "./lib/api.mjs";
 
-// Try to load .env from cwd
+// Load .env from cwd for backward compatibility
 const envPath = path.resolve(process.cwd(), ".env");
 if (fs.existsSync(envPath)) {
   const content = fs.readFileSync(envPath, "utf8");
@@ -24,6 +15,30 @@ if (fs.existsSync(envPath)) {
     }
   }
 }
+
+import { sync } from "./lib/sync.mjs";
+import { syncGooglePlay } from "./lib/google-play.mjs";
+import { createJwt } from "./lib/jwt.mjs";
+import {
+  getAppByBundleId,
+  getIosAppInfo,
+  getVersion,
+  getLocalizationsMap,
+} from "./lib/api.mjs";
+import {
+  resolveCredentials,
+  saveConfig,
+  hasConfig,
+} from "./lib/config.mjs";
+import { validateLocalizations, formatValidationErrors } from "./lib/validate.mjs";
+import {
+  setupWizard,
+  selectUpdateType,
+  selectMetadataFields,
+  selectPlatforms,
+  askFilePath,
+  confirm,
+} from "./lib/interactive.mjs";
 
 function readEnv(name, required = true) {
   const value = process.env[name];
@@ -46,36 +61,57 @@ function printHelp() {
 
 Options:
   -p, --platform <name>  Platform: ios | android | both (default: ios)
-  -f, --file <path>      Path to localizations.json (default: ./localizations.json)
+  -f, --file <path>      Path to localizations JSON (default: ./localizations.json)
   -d, --dry-run          Preview changes without applying
+  --interactive          Run interactive mode
+  --setup                Run setup wizard to configure credentials
   --list-existing        List current ASC localizations and exit (iOS only)
   --json                 Output JSON (for AI integration)
-  --skip-name            Skip updating name/subtitle
+  --skip-name            Skip updating name/title
+  --skip-subtitle        Skip updating subtitle
   --skip-description     Skip updating description
   --skip-whats-new       Skip updating whatsNew
   -h, --help             Show this help
 
-iOS Environment variables (or .env file):
-  ASC_ISSUER_ID          Team Key Issuer ID
-  ASC_KEY_ID             App Store Connect API Key ID
-  ASC_PRIVATE_KEY_PATH   Absolute path to .p8 private key
-  ASC_BUNDLE_ID          App bundle id (e.g. com.example.app)
-  ASC_VERSION_STRING     App version string (e.g. 1.5.0)
+Environment variables (or .env file):
+  iOS (App Store Connect):
+    ASC_ISSUER_ID          Team Key Issuer ID
+    ASC_KEY_ID             App Store Connect API Key ID
+    ASC_PRIVATE_KEY_PATH   Absolute path to .p8 private key
+    ASC_BUNDLE_ID          App bundle id
+    ASC_VERSION_STRING     App version string
 
-Android Environment variables (or .env file):
-  GP_SERVICE_ACCOUNT_JSON_PATH  Path to Google Play service account JSON
-  GP_PACKAGE_NAME               Android package name (e.g. com.example.app)
+  Android (Google Play):
+    GP_SERVICE_ACCOUNT_JSON_PATH  Path to service account JSON
+    GP_PACKAGE_NAME               Android package name
 
 Examples:
-  asc-localize --platform ios --list-existing --json
-  asc-localize --platform ios --file localizations.json --dry-run
-  asc-localize --platform android --file localizations.json --dry-run
-  asc-localize --platform both --file localizations.json --skip-name
-  asc-localize --platform android --file localizations.json --json
+  asc-localize --interactive
+  asc-localize --setup
+  asc-localize --platform ios --file store-metadata.json --dry-run
+  asc-localize --platform android --file store-metadata.json --dry-run
+  asc-localize --platform both --file store-metadata.json --skip-name
 `);
 }
 
-async function runIos({ fileArg, dryRun, jsonOutput, skipName, skipDescription, skipWhatsNew }) {
+function validate(data, platform) {
+  const errors = validateLocalizations(data, platform);
+  if (errors.length > 0) {
+    console.error(formatValidationErrors(errors));
+    process.exitCode = 1;
+    throw new Error("Validation failed. Fix the issues above and try again.");
+  }
+}
+
+async function runIos({
+  fileArg,
+  dryRun,
+  jsonOutput,
+  skipName,
+  skipSubtitle,
+  skipDescription,
+  skipWhatsNew,
+}) {
   const issuerId = readEnv("ASC_ISSUER_ID");
   const keyId = readEnv("ASC_KEY_ID");
   const privateKeyPath = readEnv("ASC_PRIVATE_KEY_PATH");
@@ -126,6 +162,8 @@ async function runIos({ fileArg, dryRun, jsonOutput, skipName, skipDescription, 
     fs.readFileSync(path.resolve(fileArg || "localizations.json"), "utf8"),
   );
 
+  validate(localizations, "ios");
+
   const onProgress = jsonOutput
     ? undefined
     : (entry) => {
@@ -145,6 +183,7 @@ async function runIos({ fileArg, dryRun, jsonOutput, skipName, skipDescription, 
     localizations,
     dryRun,
     skipName,
+    skipSubtitle,
     skipDescription,
     skipWhatsNew,
     onProgress,
@@ -170,7 +209,14 @@ async function runIos({ fileArg, dryRun, jsonOutput, skipName, skipDescription, 
   }
 }
 
-async function runAndroid({ fileArg, dryRun, jsonOutput }) {
+async function runAndroid({
+  fileArg,
+  dryRun,
+  jsonOutput,
+  skipName,
+  skipSubtitle,
+  skipDescription,
+}) {
   const serviceAccountPath = readEnv("GP_SERVICE_ACCOUNT_JSON_PATH");
   const packageName = readEnv("GP_PACKAGE_NAME");
   const serviceAccountJson = JSON.parse(fs.readFileSync(serviceAccountPath, "utf8"));
@@ -178,6 +224,8 @@ async function runAndroid({ fileArg, dryRun, jsonOutput }) {
   const localizations = JSON.parse(
     fs.readFileSync(path.resolve(fileArg || "localizations.json"), "utf8"),
   );
+
+  validate(localizations, "android");
 
   const onProgress = jsonOutput
     ? undefined
@@ -194,6 +242,9 @@ async function runAndroid({ fileArg, dryRun, jsonOutput }) {
     packageName,
     localizations,
     dryRun,
+    skipTitle: skipName,
+    skipShortDescription: skipSubtitle,
+    skipFullDescription: skipDescription,
     onProgress,
   });
 
@@ -217,12 +268,162 @@ async function runAndroid({ fileArg, dryRun, jsonOutput }) {
   }
 }
 
+async function runInteractiveMode() {
+  let config = resolveCredentials();
+
+  if (!config) {
+    config = await setupWizard();
+    saveConfig(config);
+    console.log("\n✓ Config saved to ~/.config/asc-localize/config.json\n");
+  }
+
+  const updateType = await selectUpdateType();
+
+  let metadataFields = [];
+  let metadataPath = null;
+  let whatsnewPath = null;
+
+  if (updateType === "metadata" || updateType === "both") {
+    metadataFields = await selectMetadataFields();
+    metadataPath = await askFilePath("store-metadata.json");
+  }
+
+  if (updateType === "whatsnew" || updateType === "both") {
+    whatsnewPath = await askFilePath("whats-new.json");
+  }
+
+  const platforms = await selectPlatforms(config);
+
+  // Load and merge content files
+  let mergedLocalizations = {};
+
+  if (metadataPath) {
+    const metadata = JSON.parse(fs.readFileSync(path.resolve(metadataPath), "utf8"));
+    for (const [locale, data] of Object.entries(metadata)) {
+      mergedLocalizations[locale] = { ...mergedLocalizations[locale], ...data };
+    }
+  }
+
+  if (whatsnewPath) {
+    const whatsnew = JSON.parse(fs.readFileSync(path.resolve(whatsnewPath), "utf8"));
+    for (const [locale, data] of Object.entries(whatsnew)) {
+      mergedLocalizations[locale] = { ...mergedLocalizations[locale], ...data };
+    }
+  }
+
+  // Derive skip flags from selected fields
+  const allFields = ["name", "subtitle", "shortDescription", "fullDescription", "whatsNew"];
+  const selected = new Set(updateType === "whatsnew" ? ["whatsNew"] : metadataFields);
+  if (updateType === "both") {
+    selected.add("whatsNew");
+  }
+
+  const skipName = !selected.has("name");
+  const skipSubtitle = !selected.has("subtitle");
+  const skipDescription = !selected.has("fullDescription") && !selected.has("description");
+  const skipWhatsNew = !selected.has("whatsNew");
+
+  // Set env vars from config for the existing run functions
+  if (config.ios) {
+    process.env.ASC_ISSUER_ID = config.ios.issuerId;
+    process.env.ASC_KEY_ID = config.ios.keyId;
+    process.env.ASC_PRIVATE_KEY_PATH = config.ios.privateKeyPath;
+    process.env.ASC_BUNDLE_ID = config.ios.bundleId;
+    process.env.ASC_VERSION_STRING = config.ios.versionString;
+  }
+  if (config.android) {
+    process.env.GP_SERVICE_ACCOUNT_JSON_PATH = config.android.serviceAccountJsonPath;
+    process.env.GP_PACKAGE_NAME = config.android.packageName;
+  }
+
+  const jsonOutput = exists("--json");
+
+  // Dry-run preview
+  console.log("\n--- Preview (dry-run) ---\n");
+
+  if (platforms.includes("ios") && config.ios) {
+    console.log("=== iOS (App Store Connect) ===");
+    await runIos({
+      fileArg: metadataPath || whatsnewPath,
+      dryRun: true,
+      jsonOutput,
+      skipName,
+      skipSubtitle,
+      skipDescription,
+      skipWhatsNew,
+    });
+    console.log("");
+  }
+
+  if (platforms.includes("android") && config.android) {
+    console.log("=== Android (Google Play) ===");
+    await runAndroid({
+      fileArg: metadataPath || whatsnewPath,
+      dryRun: true,
+      jsonOutput,
+      skipName,
+      skipSubtitle,
+      skipDescription,
+    });
+    console.log("");
+  }
+
+  const shouldApply = await confirm("Apply these changes?");
+  if (!shouldApply) {
+    console.log("Cancelled. No changes were applied.");
+    return;
+  }
+
+  // Apply
+  console.log("\n--- Applying ---\n");
+
+  if (platforms.includes("ios") && config.ios) {
+    console.log("=== iOS (App Store Connect) ===");
+    await runIos({
+      fileArg: metadataPath || whatsnewPath,
+      dryRun: false,
+      jsonOutput,
+      skipName,
+      skipSubtitle,
+      skipDescription,
+      skipWhatsNew,
+    });
+    console.log("");
+  }
+
+  if (platforms.includes("android") && config.android) {
+    console.log("=== Android (Google Play) ===");
+    await runAndroid({
+      fileArg: metadataPath || whatsnewPath,
+      dryRun: false,
+      jsonOutput,
+      skipName,
+      skipSubtitle,
+      skipDescription,
+    });
+    console.log("");
+  }
+}
+
 async function main() {
   if (exists("--help") || exists("-h")) {
     printHelp();
     return;
   }
 
+  if (exists("--setup")) {
+    const config = await setupWizard();
+    saveConfig(config);
+    console.log("\n✓ Config saved to ~/.config/asc-localize/config.json\n");
+    return;
+  }
+
+  if (exists("--interactive") || !hasConfig()) {
+    await runInteractiveMode();
+    return;
+  }
+
+  // Non-interactive mode (backward compatible)
   const platform = (getArgValue("--platform") || getArgValue("-p") || "ios").toLowerCase();
   if (!["ios", "android", "both"].includes(platform)) {
     console.error(`Unknown platform: ${platform}. Use ios, android, or both.`);
@@ -233,27 +434,26 @@ async function main() {
   const dryRun = exists("--dry-run");
   const jsonOutput = exists("--json");
   const skipName = exists("--skip-name");
+  const skipSubtitle = exists("--skip-subtitle");
   const skipDescription = exists("--skip-description");
   const skipWhatsNew = exists("--skip-whats-new");
   const fileArg = getArgValue("--file") || getArgValue("-f");
 
-  const allResults = [];
-
   if (platform === "ios" || platform === "both") {
     console.log("=== iOS (App Store Connect) ===");
-    await runIos({ fileArg, dryRun, jsonOutput, skipName, skipDescription, skipWhatsNew });
+    await runIos({ fileArg, dryRun, jsonOutput, skipName, skipSubtitle, skipDescription, skipWhatsNew });
     console.log("");
   }
 
   if (platform === "android" || platform === "both") {
     console.log("=== Android (Google Play) ===");
-    await runAndroid({ fileArg, dryRun, jsonOutput });
+    await runAndroid({ fileArg, dryRun, jsonOutput, skipName, skipSubtitle, skipDescription });
     console.log("");
   }
 }
 
 main().catch((error) => {
-  if (process.argv.includes("--json")) {
+  if (exists("--json")) {
     console.log(JSON.stringify({ error: error.message }));
   } else {
     console.error(error.message || error);
