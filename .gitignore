@@ -1,0 +1,16 @@
+# Credentials
+.env
+*.p8
+AuthKey_*
+
+# Local data
+localizations.json
+!localizations.sample.json
+voicewave-*.json
+VoiceWave_*.md
+
+# OS
+.DS_Store
+
+# Node
+node_modules/

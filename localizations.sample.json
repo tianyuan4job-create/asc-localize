@@ -1,0 +1,32 @@
+{
+  "en-US": {
+    "name": "VoiceWave",
+    "subtitle": "Change Your Voice",
+    "description": "Your English description goes here.",
+    "keywords": "voice,changer,ai",
+    "promotionalText": "Create fun AI voices in seconds.",
+    "supportUrl": "https://example.com/support",
+    "marketingUrl": "https://example.com",
+    "whatsNew": "Bug fixes and performance improvements."
+  },
+  "zh-Hans": {
+    "name": "VoiceWave",
+    "subtitle": "AI变声器",
+    "description": "这里填写中文简介。",
+    "keywords": "变声器,语音,AI",
+    "promotionalText": "几秒钟生成有趣的 AI 声音。",
+    "supportUrl": "https://example.com/support",
+    "marketingUrl": "https://example.com",
+    "whatsNew": "修复了一些问题并优化了体验。"
+  },
+  "ja": {
+    "name": "VoiceWave",
+    "subtitle": "AIボイスチェンジャー",
+    "description": "ここに日本語の説明を入力します。",
+    "keywords": "ボイスチェンジャー,AI,声",
+    "promotionalText": "数秒で楽しい AI ボイスを作成。",
+    "supportUrl": "https://example.com/support",
+    "marketingUrl": "https://example.com",
+    "whatsNew": "不具合を修正し、体験を改善しました。"
+  }
+}

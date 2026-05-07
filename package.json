@@ -1,0 +1,25 @@
+{
+  "name": "asc-localize",
+  "version": "1.0.0",
+  "description": "Batch sync App Store Connect multi-language metadata",
+  "type": "module",
+  "bin": {
+    "asc-localize": "./cli.mjs"
+  },
+  "main": "./index.mjs",
+  "exports": {
+    ".": "./index.mjs"
+  },
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": ["app-store-connect", "localization", "ios", "metadata"],
+  "author": "",
+  "license": "MIT",
+  "dependencies": {
+    "dotenv": "^16.4.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
