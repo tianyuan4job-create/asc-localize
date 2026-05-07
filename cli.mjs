@@ -17,7 +17,7 @@ if (fs.existsSync(envPath)) {
 }
 
 import { sync } from "./lib/sync.mjs";
-import { syncGooglePlay } from "./lib/google-play.mjs";
+import { syncGooglePlay, syncGooglePlayReleaseNotes } from "./lib/google-play.mjs";
 import { createJwt } from "./lib/jwt.mjs";
 import {
   getAppByBundleId,
@@ -71,6 +71,8 @@ Options:
   --skip-subtitle        Skip updating subtitle
   --skip-description     Skip updating description
   --skip-whats-new       Skip updating whatsNew
+  --update-release-notes Update Google Play release notes from iOS whatsNew
+  --track <name>         Track for release notes: internal | alpha | beta | production (default: internal)
   -h, --help             Show this help
 
 Environment variables (or .env file):
@@ -268,6 +270,90 @@ async function runAndroid({
   }
 }
 
+async function fetchIosWhatsNew() {
+  const issuerId = readEnv("ASC_ISSUER_ID");
+  const keyId = readEnv("ASC_KEY_ID");
+  const privateKeyPath = readEnv("ASC_PRIVATE_KEY_PATH");
+  const bundleId = readEnv("ASC_BUNDLE_ID");
+  const versionString = readEnv("ASC_VERSION_STRING");
+  const privateKeyPem = fs.readFileSync(privateKeyPath, "utf8");
+  const token = createJwt({ issuerId, keyId, privateKeyPem });
+
+  const app = await getAppByBundleId(token, bundleId);
+  const version = await getVersion(token, app.id, versionString);
+  const versionMap = await getLocalizationsMap(
+    token,
+    `/appStoreVersions/${version.id}/appStoreVersionLocalizations`,
+  );
+
+  const localizations = {};
+  for (const [locale, row] of versionMap) {
+    const whatsNew = row.attributes?.whatsNew;
+    if (whatsNew) {
+      localizations[locale] = { whatsNew };
+    }
+  }
+
+  return localizations;
+}
+
+async function runUpdateReleaseNotes({ track, dryRun, jsonOutput }) {
+  const serviceAccountPath = readEnv("GP_SERVICE_ACCOUNT_JSON_PATH");
+  const packageName = readEnv("GP_PACKAGE_NAME");
+  const serviceAccountJson = JSON.parse(fs.readFileSync(serviceAccountPath, "utf8"));
+
+  // Fetch Apple Store whatsNew translations
+  console.log("Fetching iOS whatsNew translations...\n");
+  const iosLocalizations = await fetchIosWhatsNew();
+  const localeCount = Object.keys(iosLocalizations).length;
+  console.log(`Found ${localeCount} iOS locales with whatsNew:\n`);
+  for (const [locale, data] of Object.entries(iosLocalizations)) {
+    const preview = data.whatsNew.slice(0, 60) + (data.whatsNew.length > 60 ? "..." : "");
+    console.log(`  ${locale}: ${preview}`);
+  }
+  console.log("");
+
+  const onProgress = jsonOutput
+    ? undefined
+    : (entry) => {
+        const icon = entry.status === "ok" ? "✓" : "✗";
+        const patches = entry.patches
+          .map((p) => p.action)
+          .join(", ");
+        console.log(`  ${icon} ${entry.release}${patches ? ` (${patches})` : ""}${entry.error ? ` — ${entry.error.message}` : ""}`);
+      };
+
+  const result = await syncGooglePlayReleaseNotes({
+    serviceAccountJson,
+    packageName,
+    localizations: iosLocalizations,
+    track,
+    dryRun,
+    onProgress,
+  });
+
+  const output = {
+    platform: "android",
+    packageName: result.packageName,
+    editId: result.editId,
+    track: result.track,
+    dryRun: result.dryRun,
+    results: result.results,
+  };
+
+  if (jsonOutput) {
+    console.log(JSON.stringify(output, null, 2));
+  } else {
+    console.log(`\nPackage: ${result.packageName}`);
+    console.log(`Track: ${result.track}`);
+    console.log(`Edit ID: ${result.editId}`);
+    console.log(`Mode: ${result.dryRun ? "dry-run" : "applied"}`);
+    const ok = result.results.filter((r) => r.status === "ok").length;
+    const err = result.results.filter((r) => r.status === "error").length;
+    console.log(`Results: ${ok} ok, ${err} error${err > 0 ? " (see above)" : ""}`);
+  }
+}
+
 async function runInteractiveMode() {
   let config = resolveCredentials();
 
@@ -415,6 +501,15 @@ async function main() {
     const config = await setupWizard();
     saveConfig(config);
     console.log("\n✓ Config saved to ~/.config/asc-localize/config.json\n");
+    return;
+  }
+
+  if (exists("--update-release-notes")) {
+    const track = getArgValue("--track") || "internal";
+    const dryRun = exists("--dry-run");
+    const jsonOutput = exists("--json");
+    console.log("=== Google Play Release Notes Update ===\n");
+    await runUpdateReleaseNotes({ track, dryRun, jsonOutput });
     return;
   }
 
