@@ -1,20 +1,20 @@
 {
   "en-US": {
-    "name": "VoiceWave-AI Voice Generator",
+    "name": "YourApp",
     "subtitle": "Voice Changer & Text to Speech",
     "shortDescription": "The ultimate AI voice studio for anime edits & pranks.",
     "fullDescription": "Your voice, reimagined: Enter the multiverse.\nBring your favorite characters to life!"
   },
-  "zh-Hans": {
-    "name": "VoiceWave-AI语音生成器",
-    "subtitle": "变声器与文本转语音",
-    "shortDescription": "专为动漫剪辑和恶作剧打造的终极AI语音工作室。",
-    "fullDescription": "重塑你的声音：打破次元壁，由你发声。"
+  "de-DE": {
+    "name": "YourApp",
+    "subtitle": "Stimmwandler & Text-zu-Sprache",
+    "shortDescription": "Das ultimative KI-Sprachstudio fuer Anime-Edits.",
+    "fullDescription": "Deine Stimme, neu erfunden: Betritt das Multiversum.\nErwecke deine Lieblingscharaktere zum Leben!"
   },
-  "ja": {
-    "name": "VoiceWave-AI音声ジェネレーター",
-    "subtitle": "ボイスチェンジャー＆テキスト読み上げ",
-    "shortDescription": "アニメ編集＆いたずらのための究極AIボイススタジオ。",
-    "fullDescription": "あなたの声、再構築。次元の壁を超えよう。"
+  "ja-JP": {
+    "name": "YourApp",
+    "subtitle": "Voice Changer & Text to Speech",
+    "shortDescription": "The ultimate AI voice studio for anime edits & pranks.",
+    "fullDescription": "Your voice, reimagined: Enter the multiverse.\nBring your favorite characters to life!"
   }
 }

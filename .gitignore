@@ -3,11 +3,13 @@
 *.p8
 AuthKey_*
 
+# Service account keys
+service-account-*.json
+*-credentials.json
+
 # Local data
 localizations.json
 !localizations.sample.json
-voicewave-*.json
-VoiceWave_*.md
 
 # OS
 .DS_Store

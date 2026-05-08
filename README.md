@@ -50,11 +50,11 @@ Fixed fields that don't change often:
     "shortDescription": "The ultimate AI voice studio...",
     "fullDescription": "Your voice, reimagined..."
   },
-  "ja-JP": {
-    "name": "マイアプリ",
-    "subtitle": "ボイスチェンジャー＆TTS",
-    "shortDescription": "究極のAIボイススタジオ...",
-    "fullDescription": "あなたの声、再構築..."
+  "de-DE": {
+    "name": "MyApp",
+    "subtitle": "Stimmwandler & TTS",
+    "shortDescription": "Das ultimative KI-Sprachstudio...",
+    "fullDescription": "Deine Stimme, neu erfunden..."
   }
 }
 ```
@@ -66,7 +66,7 @@ Version-specific release notes:
 ```json
 {
   "en-US": { "whatsNew": "Bug fixes and performance improvements." },
-  "ja-JP": { "whatsNew": "バグ修正とパフォーマンス改善。" }
+  "de-DE": { "whatsNew": "Fehlerbehebungen und Leistungsverbesserungen." }
 }
 ```
 
